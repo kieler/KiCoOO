@@ -98,7 +98,7 @@ public class JavaGenerator implements IGenerator {
                         case "string" -> "asString";
                         case "float" -> "asDouble";
                         case "double" -> "asDouble";
-                        default -> "asValue"; // TODO: Handle unknown types more gracefully, e.g., by generating a
+                        default -> "getValue"; // TODO: Handle unknown types more gracefully, e.g., by generating a
                                               // custom
                                               // class or throwing an error.
                     };
@@ -343,12 +343,12 @@ public class JavaGenerator implements IGenerator {
 
                     switch (guard) {
                         case Some(String g):
-                            method.formatLine("if (%s) {", g);
-                            method.formatLine("    %s;", effect);
+                            method.formatLine("if (%s) {", cleanUpExpression(g));
+                            method.formatLine("    %s;", cleanUpExpression(effect));
                             method.formatLine("}");
                             break;
                         case None<String> _:
-                            method.formatLine("%s;", effect);
+                            method.formatLine("%s;", cleanUpExpression(effect));
                             break;
                     }
                 }
@@ -397,12 +397,12 @@ public class JavaGenerator implements IGenerator {
             var effect = action.action();
             switch (guard) {
                 case Some(String g):
-                    output.format("%s        if (%s) {\n", indent, g);
-                    output.format("%s            %s;\n", indent, effect);
+                    output.format("%s        if (%s) {\n", indent, cleanUpExpression(g));
+                    output.format("%s            %s;\n", indent, cleanUpExpression(effect));
                     output.format("%s        }\n", indent);
                     break;
                 case None<String> _:
-                    output.format("%s        %s;\n", indent, effect);
+                    output.format("%s        %s;\n", indent, cleanUpExpression(effect));
                     break;
             }
         }
@@ -568,7 +568,7 @@ public class JavaGenerator implements IGenerator {
 
             switch (guard) {
                 case Some(var guardExpr):
-                    method.formatLine("%sif (%s) {", Utils.indent(indentLevel), guardExpr);
+                    method.formatLine("%sif (%s) {", Utils.indent(indentLevel), cleanUpExpression(guardExpr));
                     if (targetIsConnector) {
                         // Transition to "null" as an intermediate step, to allow the current state to
                         // be left and the transition effect to execute, before the guards
@@ -611,7 +611,7 @@ public class JavaGenerator implements IGenerator {
     private static String buildTransitionCommand(String target, KOptional<String> effect) {
         return switch (effect) {
             case None<String> _ -> String.format("transitionTo(%s)", target);
-            case Some(var effect_string) -> String.format("transitionTo(%s, () -> { %s; })", target, effect_string);
+            case Some(var effect_string) -> String.format("transitionTo(%s, () -> { %s; })", target, cleanUpExpression(effect_string));
         };
     }
 
@@ -626,6 +626,30 @@ public class JavaGenerator implements IGenerator {
             default -> "Object"; // TODO: Handle unknown types more gracefully, e.g., by generating a custom
                                  // class or throwing an error.
         };
+    }
+
+    private static String cleanUpExpression(String expression) {
+        if (expression == null) {
+            return null;
+        }
+        expression = handleHostCodeExpressions(expression);
+        // TODO: maybe we should also try to remove the pre() calls, but this could be a bit tricky. Should check if there can be arbitrary expressions in the pre() calls, or if they are always just variable names.
+        // expression = removePre(expression);
+        expression = handleMinMaxEqualInfixEffects(expression);
+        return expression;
+    }
+
+    private static String handleMinMaxEqualInfixEffects(String expression) {
+        // replace expressions like `a min= <expression>` with `a = Math.min(a, (<expression>))`
+        // Shorthand: an expression is everything until the next semicolon or the end of the string.
+        // This is a little bit of a hack, but it should work for most cases.
+        expression = expression.replaceAll("([\\w\\-\\_.\\[\\]]+)\\s+min=\\s*([^;]+)", "$1 = Math.min($1, ($2))");
+        expression = expression.replaceAll("([\\w\\-\\_.\\[\\]]+)\\s+max=\\s*([^;]+)", "$1 = Math.max($1, ($2))");
+        return expression;
+    }
+
+    private static String handleHostCodeExpressions(String expression) {
+        return expression.replaceAll("`", "");
     }
 
 }
