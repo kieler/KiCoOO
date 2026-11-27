@@ -211,7 +211,7 @@ public class TypeScriptGenerator implements IGenerator {
             for (var variable : variables) {
                 String varName = variable.name();
                 String varType = sctxTypeToTypeScriptType(variable.type());
-                List<Integer> arrayDimensions = variable.cardinalities();
+                List<Object> arrayDimensions = variable.cardinalities();
                 String defaultValue = switch (varType) {
                     case "number" -> "0";
                     case "boolean" -> "false";

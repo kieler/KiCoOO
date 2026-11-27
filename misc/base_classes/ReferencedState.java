@@ -40,12 +40,9 @@ public abstract class ReferencedState<T extends State> extends State {
         copyVariablesOut();
     }
 
-    // TODO: this is probably not needed. Reset shouldn't change variables.
     @Override
     public void reset() {
-        copyVariablesIn();
         reference.reset();
-        copyVariablesOut();
     }
 
     @Override
