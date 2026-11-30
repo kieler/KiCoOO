@@ -701,11 +701,18 @@ public class JavaGenerator implements IGenerator {
             return null;
         }
         expression = handleHostCodeExpressions(expression);
+        expression = handleStaticReferences(expression);
         // TODO: maybe we should also try to remove the pre() calls, but this could be a
         // bit tricky. Should check if there can be arbitrary expressions in the pre()
         // calls, or if they are always just variable names.
         // expression = removePre(expression);
         expression = handleMinMaxEqualInfixEffects(expression);
+        return expression;
+    }
+
+    private static String handleStaticReferences(String expression) {
+        // replace expressions like `scchart(ClassName).foo` with `ClassName.foo`
+        expression = expression.replaceAll("scchart\\(([^)]+)\\)", "$1");
         return expression;
     }
 
