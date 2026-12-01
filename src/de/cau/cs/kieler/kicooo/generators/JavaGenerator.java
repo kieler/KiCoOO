@@ -331,7 +331,7 @@ public class JavaGenerator implements IGenerator {
                 for (var variable : nonConstVariables) {
                     String varName = variable.name();
                     String initialValue = getInitialValue(variable);
-                    method.formatLine("%s = %s;", varName, initialValue);
+                    method.formatLine("%s = %s;", varName, cleanUpExpression(initialValue));
                 }
             }
         }
