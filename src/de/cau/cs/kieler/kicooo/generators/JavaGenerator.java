@@ -331,7 +331,7 @@ public class JavaGenerator implements IGenerator {
                 for (var variable : nonConstVariables) {
                     String varName = variable.name();
                     String initialValue = getInitialValue(variable);
-                    method.formatLine("%s = %s;", varName, cleanUpExpression(initialValue));
+                    method.formatLine("%s = %s;", varName, initialValue);
                 }
             }
         }
@@ -443,7 +443,7 @@ public class JavaGenerator implements IGenerator {
             case "String" -> "null"; // TODO: current semantics set to null. Maybe "" is better?
             default -> "null";
         };
-        Optional<String> maybeInitialValue = variable.initialValue().map(Object::toString);
+        Optional<String> maybeInitialValue = variable.initialValue().map(Object::toString).map(JavaGenerator::cleanUpExpression);
         String initialValue;
         if (arrayDimensions.size() > 0) {
             if (maybeInitialValue.isPresent()) {
