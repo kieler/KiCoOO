@@ -5,7 +5,7 @@ import java.util.List;
 import de.cau.cs.kieler.kicooo.Utils;
 import mjson.Json;
 
-public final record Region(String id, String label, List<State> states, State initialState) {
+public final record Region(String id, String label, List<State> states, State initialState, List<Variable> variables) {
 
     public String getClassName() {
         return Utils.formatClassName(id);
@@ -17,6 +17,9 @@ public final record Region(String id, String label, List<State> states, State in
         List<State> states = Utils.getRequiredJsonListByKey(json, "states", "Region")
                 .stream().map(State::fromJson).toList();
 
+        List<Variable> variables = Utils.getRequiredJsonListByKey(json, "variables", "Region")
+                .stream().map(Variable::fromJson).toList();
+
         var initialStates = states.stream()
                 .filter(State::isInitial)
                 .toList();
@@ -25,6 +28,6 @@ public final record Region(String id, String label, List<State> states, State in
         }
         State initialState = initialStates.getFirst();
         
-        return new Region(id, label, states, initialState);
+        return new Region(id, label, states, initialState, variables);
     }
 }

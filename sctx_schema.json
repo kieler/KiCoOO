@@ -22,9 +22,15 @@
                     "items": {
                         "$ref": "#/$defs/state"
                     }
+                },
+                "variables": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/variable"
+                    }
                 }
             },
-            "required": ["id", "states"]
+            "required": ["id", "states", "variables"]
         },
         "state": {
             "type": "object",

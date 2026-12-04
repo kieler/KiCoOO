@@ -28,6 +28,10 @@ public class Region {
         return activeState.isFinal();
     }
 
+    public void localReset() {
+        // default implementation does nothing
+    }
+
     protected void transitionTo(State newState, Runnable... transitionActions) {
         if (activeState != null) {
             activeState.leave();
@@ -93,6 +97,7 @@ public class Region {
 
     public void reset() {
         activeState = null;
+        localReset();
         for (State state : states) {
             state.reset();
         }

@@ -256,46 +256,7 @@ public class JavaGenerator implements IGenerator {
         // Add the label as a comment for clarity
         output.format("%s// state label: %s\n", Utils.indent(indentLevel + 1), label);
 
-        for (var variable : variables) {
-            output.println();
-            if (variable.isInput() && variable.isOutput()) {
-                output.append("""
-                            /**
-                             * Input/Output
-                             */
-                        """);
-            } else if (variable.isInput()) {
-                output.append("""
-                            /**
-                             * Input
-                             */
-                        """);
-            } else if (variable.isOutput()) {
-                output.append("""
-                            /**
-                             * Output
-                             */
-                        """);
-            }
-
-            String varName = variable.name();
-            String varType = sctxTypeToJavaType(variable.type());
-            String cardinalities = variable.cardinalities().stream()
-                    .map(dim -> "[]")
-                    .collect(Collectors.joining());
-            assert (varName != null) : "Variable name is missing.";
-            output.append(Utils.indent(indentLevel + 1));
-
-            if (variable.isConst()) {
-                var initialValue = getInitialValue(variable);
-                output.format("public static final %s%s %s = %s;\n", varType, cardinalities, varName, initialValue);
-            } else {
-                output.format("public %s%s %s;\n", varType, cardinalities, varName);
-            }
-        }
-        if (!variables.isEmpty()) {
-            output.append("\n");
-        }
+        generateVariableDeclarations(output, indentLevel, variables);
 
         // add a constructor that initializes the regions and sets the final flag of the
         // state
@@ -324,17 +285,7 @@ public class JavaGenerator implements IGenerator {
         }
         output.format("%s}\n", Utils.indent(indentLevel + 1));
 
-        var nonConstVariables = variables.stream().filter(v -> !v.isConst()).toList();
-
-        if (!nonConstVariables.isEmpty()) {
-            try (var method = new JavaMethod(output, indentLevel, "void", "localReset", "", true)) {
-                for (var variable : nonConstVariables) {
-                    String varName = variable.name();
-                    String initialValue = getInitialValue(variable);
-                    method.formatLine("%s = %s;", varName, initialValue);
-                }
-            }
-        }
+        generateLocalResetMethod(output, indentLevel, variables);
 
         if (!entryActions.isEmpty()) {
             try (var method = new JavaMethod(output, indentLevel, "void", "onEntry", "", true)) {
@@ -419,6 +370,63 @@ public class JavaGenerator implements IGenerator {
 
     }
 
+    private void generateLocalResetMethod(PrintStream output, int indentLevel, List<Variable> variables) {
+        var nonConstVariables = variables.stream().filter(v -> !v.isConst()).toList();
+
+        if (!nonConstVariables.isEmpty()) {
+            try (var method = new JavaMethod(output, indentLevel, "void", "localReset", "", true)) {
+                for (var variable : nonConstVariables) {
+                    String varName = variable.name();
+                    String initialValue = getInitialValue(variable);
+                    method.formatLine("%s = %s;", varName, initialValue);
+                }
+            }
+        }
+    }
+
+    private void generateVariableDeclarations(PrintStream output, int indentLevel, List<Variable> variables) {
+        for (var variable : variables) {
+            output.println();
+            if (variable.isInput() && variable.isOutput()) {
+                output.append("""
+                            /**
+                             * Input/Output
+                             */
+                        """);
+            } else if (variable.isInput()) {
+                output.append("""
+                            /**
+                             * Input
+                             */
+                        """);
+            } else if (variable.isOutput()) {
+                output.append("""
+                            /**
+                             * Output
+                             */
+                        """);
+            }
+
+            String varName = variable.name();
+            String varType = sctxTypeToJavaType(variable.type());
+            String cardinalities = variable.cardinalities().stream()
+                    .map(dim -> "[]")
+                    .collect(Collectors.joining());
+            assert (varName != null) : "Variable name is missing.";
+            output.append(Utils.indent(indentLevel + 1));
+
+            if (variable.isConst()) {
+                var initialValue = getInitialValue(variable);
+                output.format("public static final %s%s %s = %s;\n", varType, cardinalities, varName, initialValue);
+            } else {
+                output.format("public %s%s %s;\n", varType, cardinalities, varName);
+            }
+        }
+        if (!variables.isEmpty()) {
+            output.append("\n");
+        }
+    }
+
     private String getBaseVariableName(String variableName) {
         // Remove any array indexing from the variable name to get the base name
         int index = variableName.indexOf('[');
@@ -484,6 +492,7 @@ public class JavaGenerator implements IGenerator {
         String id = region.id();
         String label = region.label();
         List<State> states = region.states();
+        List<Variable> variables = region.variables();
         var complexStates = states.stream().filter(s -> !s.isConnector()).filter(State::isComplex).toList();
         var stateMap = states.stream().collect(Collectors.toMap(State::getClassName, s -> s));
 
@@ -517,6 +526,8 @@ public class JavaGenerator implements IGenerator {
 
         output.format("%s    // Label: %s\n", indent, label);
 
+        generateVariableDeclarations(output, indentLevel, variables);
+
         for (var state : states) {
             if (state.isConnector()) {
                 continue; // Skip connector states, as they are not instantiated.
@@ -544,6 +555,8 @@ public class JavaGenerator implements IGenerator {
                     return state.getClassName();
                 }).collect(Collectors.joining(", ")));
         output.format("%s    }\n", indent);
+
+        generateLocalResetMethod(output, indentLevel, variables);
 
         // process all strong abort transitions if there are any
         boolean hasStrongTransitions = strongTransitions.values().stream().anyMatch(list -> !list.isEmpty());
