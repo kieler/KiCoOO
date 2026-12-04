@@ -1,8 +1,10 @@
 package de.cau.cs.kieler.kicooo.generators;
 
+import static de.cau.cs.kieler.kicooo.utilities.java.ExpressionTransformation.cleanUpExpression;
+
 import java.io.BufferedReader;
-import java.io.FileReader;
 import java.io.FileNotFoundException;
+import java.io.FileReader;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Path;
@@ -15,14 +17,15 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import de.cau.cs.kieler.kicooo.KOptional;
-import de.cau.cs.kieler.kicooo.Utils;
 import de.cau.cs.kieler.kicooo.KOptional.None;
 import de.cau.cs.kieler.kicooo.KOptional.Some;
+import de.cau.cs.kieler.kicooo.Utils;
 import de.cau.cs.kieler.kicooo.model.Action;
 import de.cau.cs.kieler.kicooo.model.Region;
 import de.cau.cs.kieler.kicooo.model.State;
 import de.cau.cs.kieler.kicooo.model.Transition;
 import de.cau.cs.kieler.kicooo.model.Variable;
+import de.cau.cs.kieler.kicooo.utilities.java.ExpressionTransformation;
 
 public class JavaGenerator implements IGenerator {
 
@@ -451,7 +454,8 @@ public class JavaGenerator implements IGenerator {
             case "String" -> "null"; // TODO: current semantics set to null. Maybe "" is better?
             default -> "null";
         };
-        Optional<String> maybeInitialValue = variable.initialValue().map(Object::toString).map(JavaGenerator::cleanUpExpression);
+        Optional<String> maybeInitialValue = variable.initialValue().map(Object::toString)
+                .map(ExpressionTransformation::cleanUpExpression);
         String initialValue;
         if (arrayDimensions.size() > 0) {
             if (maybeInitialValue.isPresent()) {
@@ -707,41 +711,6 @@ public class JavaGenerator implements IGenerator {
             default -> sctxType; // Lets assume that the type is a custom class and just use it as is. This will
                                  // probably break, but we can fix it later.
         };
-    }
-
-    private static String cleanUpExpression(String expression) {
-        if (expression == null) {
-            return null;
-        }
-        expression = handleHostCodeExpressions(expression);
-        expression = handleStaticReferences(expression);
-        // TODO: maybe we should also try to remove the pre() calls, but this could be a
-        // bit tricky. Should check if there can be arbitrary expressions in the pre()
-        // calls, or if they are always just variable names.
-        // expression = removePre(expression);
-        expression = handleMinMaxEqualInfixEffects(expression);
-        return expression;
-    }
-
-    private static String handleStaticReferences(String expression) {
-        // replace expressions like `scchart(ClassName).foo` with `ClassName.foo`
-        expression = expression.replaceAll("scchart\\(([^)]+)\\)", "$1");
-        return expression;
-    }
-
-    private static String handleMinMaxEqualInfixEffects(String expression) {
-        // replace expressions like `a min= <expression>` with `a = Math.min(a,
-        // (<expression>))`
-        // Shorthand: an expression is everything until the next semicolon or the end of
-        // the string.
-        // This is a little bit of a hack, but it should work for most cases.
-        expression = expression.replaceAll("([\\w\\-\\_.\\[\\]]+)\\s+min=\\s*([^;]+)", "$1 = Math.min($1, ($2))");
-        expression = expression.replaceAll("([\\w\\-\\_.\\[\\]]+)\\s+max=\\s*([^;]+)", "$1 = Math.max($1, ($2))");
-        return expression;
-    }
-
-    private static String handleHostCodeExpressions(String expression) {
-        return expression.replaceAll("`", "");
     }
 
 }
