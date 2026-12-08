@@ -286,7 +286,7 @@ public class TypeScriptGenerator implements IGenerator {
 
         if (!entryActions.isEmpty()) {
             // outputMethodStart(output, indent, "void", "onEntry", "");
-            try (var _ = new TypescriptFunction(output, indentLevel, "onEntry", "", KOptional.of("void"))) {
+            try (var function = new TypescriptFunction(output, indentLevel, "onEntry", "", KOptional.of("void"))) {
                 processEntryExitActions(output, entryActions, indent);
             }
             // output.format("%s }\n", indent);
@@ -315,7 +315,7 @@ public class TypeScriptGenerator implements IGenerator {
                             function.formatLine("    %s;", effect);
                             function.formatLine("}");
                             break;
-                        case None<String> _:
+                        case None<String> _none:
                             function.formatLine("%s;", effect);
                             break;
                     }
@@ -324,7 +324,7 @@ public class TypeScriptGenerator implements IGenerator {
         }
 
         if (!exitActions.isEmpty()) {
-            try (var _ = new TypescriptFunction(output, indentLevel, "onExit", "", KOptional.of("void"))) {
+            try (var function = new TypescriptFunction(output, indentLevel, "onExit", "", KOptional.of("void"))) {
                 processEntryExitActions(output, exitActions, indent);
             }
         }
@@ -391,7 +391,7 @@ public class TypeScriptGenerator implements IGenerator {
                     output.format("%s            %s;\n", indent, effect);
                     output.format("%s        }\n", indent);
                     break;
-                case None<String> _:
+                case None<String> _none:
                     output.format("%s        %s;\n", indent, effect);
                     break;
             }
@@ -534,7 +534,7 @@ public class TypeScriptGenerator implements IGenerator {
 
             if (isTermination) {
                 guard = KOptional.of(switch (guard) {
-                    case None<String> _ -> "this.activeState.isTerminated()";
+                    case None<String> _none -> "this.activeState.isTerminated()";
                     case Some(var value) -> "this.activeState.isTerminated() && (" + value + ")";
                 });
             }
@@ -559,7 +559,7 @@ public class TypeScriptGenerator implements IGenerator {
                     }
                     function.formatLine("%s}", Utils.indent(indentLevel));
                     break;
-                case None<String> _:
+                case None<String> _none:
                     if (targetIsConnector) {
                         // TODO: fix code duplication here as it it essentially the same as in the some case above. Maybe extract a method for this.
                         // Transition to "null" as an intermediate step, to allow the current state to
@@ -581,7 +581,7 @@ public class TypeScriptGenerator implements IGenerator {
 
     private static String buildTransitionCommand(String target, KOptional<String> effect) {
         return switch (effect) {
-            case None<String> _ -> String.format("this.transitionTo(%s)", target);
+            case None<String> _none -> String.format("this.transitionTo(%s)", target);
             case Some(var effect_string) ->
                 String.format("this.transitionTo(%s, () => { %s; })", target, effect_string);
         };

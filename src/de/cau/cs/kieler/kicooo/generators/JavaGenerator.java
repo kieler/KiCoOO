@@ -306,7 +306,7 @@ public class JavaGenerator implements IGenerator {
 
                     if (!isImmediate) {
                         guard = KOptional.of(switch (guard) {
-                            case None<String> _ -> "delayedEnabled";
+                            case None<String> _none -> "delayedEnabled";
                             case Some(var g) -> "delayedEnabled && (" + g + ")";
                         });
                     }
@@ -317,7 +317,7 @@ public class JavaGenerator implements IGenerator {
                             method.formatLine("    %s;", cleanUpExpression(effect));
                             method.formatLine("}");
                             break;
-                        case None<String> _:
+                        case None<String> _none:
                             method.formatLine("%s;", cleanUpExpression(effect));
                             break;
                     }
@@ -413,7 +413,7 @@ public class JavaGenerator implements IGenerator {
             String varName = variable.name();
             String varType = sctxTypeToJavaType(variable.type());
             String cardinalities = variable.cardinalities().stream()
-                    .map(dim -> "[]")
+                    .map(_dim -> "[]")
                     .collect(Collectors.joining());
             assert (varName != null) : "Variable name is missing.";
             output.append(Utils.indent(indentLevel + 1));
@@ -460,7 +460,7 @@ public class JavaGenerator implements IGenerator {
         if (arrayDimensions.size() > 0) {
             if (maybeInitialValue.isPresent()) {
                 initialValue = String.format("new %s[%s]", varType,
-                        arrayDimensions.stream().map(_ -> "").collect(Collectors.joining("][")))
+                        arrayDimensions.stream().map(_dim -> "").collect(Collectors.joining("][")))
                         + maybeInitialValue.get();
             } else {
                 initialValue = String.format("new %s[%s]", varType,
@@ -483,7 +483,7 @@ public class JavaGenerator implements IGenerator {
                     method.formatLine("    %s;", cleanUpExpression(effect));
                     method.formatLine("}");
                     break;
-                case None<String> _:
+                case None<String> _none:
                     method.formatLine("%s;", cleanUpExpression(effect));
                     break;
             }
@@ -638,14 +638,14 @@ public class JavaGenerator implements IGenerator {
 
             if (isTermination) {
                 guard = KOptional.of(switch (guard) {
-                    case None<String> _ -> "activeState.isTerminated()";
+                    case None<String> _none -> "activeState.isTerminated()";
                     case Some(var value) -> "activeState.isTerminated() && (" + value + ")";
                 });
             }
 
             if (!isImmediate) {
                 guard = KOptional.of(switch (guard) {
-                    case None<String> _ -> "activeState.delayedEnabled";
+                    case None<String> _none -> "activeState.delayedEnabled";
                     case Some(var value) -> "activeState.delayedEnabled && (" + value + ")";
                 });
             }
@@ -670,7 +670,7 @@ public class JavaGenerator implements IGenerator {
                     }
                     method.formatLine("%s}", Utils.indent(indentLevel));
                     break;
-                case None<String> _:
+                case None<String> _none:
                     if (targetIsConnector) {
                         // TODO: fix code duplication here as it it essentially the same as in the some
                         // case above. Maybe extract a method for this.
@@ -694,7 +694,7 @@ public class JavaGenerator implements IGenerator {
 
     private static String buildTransitionCommand(String target, KOptional<String> effect) {
         return switch (effect) {
-            case None<String> _ -> String.format("transitionTo(%s)", target);
+            case None<String> _none -> String.format("transitionTo(%s)", target);
             case Some(var effect_string) ->
                 String.format("transitionTo(%s, () -> { %s; })", target, cleanUpExpression(effect_string));
         };
