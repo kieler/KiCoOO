@@ -74,9 +74,18 @@ public class Region {
         return false;
     }
 
+    /**
+     * Enter the initial state of this region.
+     * Can be overridden to enable support for multiple initial states and surface behavior
+     * via an initial connector. The default implementation simply transitions to the initial state.
+     */
+    public void initializeRegion() {
+        transitionTo(initialState);
+    }
+
     public void tick() {
         if (activeState == null) {
-            transitionTo(initialState);
+            initializeRegion();
         }
 
         boolean transitioned = handlePreemptiveTransitions();
