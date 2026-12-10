@@ -8,14 +8,13 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Path;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import de.cau.cs.kieler.kicooo.IFunctionWriter;
 import de.cau.cs.kieler.kicooo.KOptional;
 import de.cau.cs.kieler.kicooo.KOptional.None;
 import de.cau.cs.kieler.kicooo.KOptional.Some;
@@ -25,16 +24,21 @@ import de.cau.cs.kieler.kicooo.model.Region;
 import de.cau.cs.kieler.kicooo.model.State;
 import de.cau.cs.kieler.kicooo.model.Transition;
 import de.cau.cs.kieler.kicooo.model.Variable;
+import de.cau.cs.kieler.kicooo.strategies.ConnectorFunctionStrategy;
+import de.cau.cs.kieler.kicooo.strategies.ConnectorUnrollingStrategy;
+import de.cau.cs.kieler.kicooo.strategies.ITransitionStrategy;
 import de.cau.cs.kieler.kicooo.utilities.java.ExpressionTransformation;
 
 public class JavaGenerator implements IGenerator {
 
     final String PACKAGE;
     final String BASE_CLASS_PACKAGE;
+    final ITransitionStrategy DEFAULT_TRANSITION_STRATEGY;
 
     public JavaGenerator(String packageName, String baseClassPackage) {
         this.PACKAGE = packageName;
         this.BASE_CLASS_PACKAGE = baseClassPackage;
+        this.DEFAULT_TRANSITION_STRATEGY = new ConnectorUnrollingStrategy();
     }
 
     @Override
@@ -562,21 +566,46 @@ public class JavaGenerator implements IGenerator {
 
         generateLocalResetMethod(output, indentLevel, variables);
 
-        // process all strong abort transitions if there are any
         boolean hasStrongTransitions = strongTransitions.values().stream().anyMatch(list -> !list.isEmpty());
+        boolean hasWeakTransitions = weakTransitions.values().stream().anyMatch(list -> !list.isEmpty());
+
+        // check if any connector state is the target of more than one transition.
+        // If so, we should use the ConnectorFunctionStrategy to handle transitions,
+        // as the ConnectorUnrollingStrategy will cause code duplication and exponential
+        // growth in the generated code.
+        Map<String, Long> stateTargetCounts = states.stream()
+                .flatMap(state -> state.transitions().stream())
+                .map(Transition::targetID)
+                .collect(Collectors.groupingBy(
+                        Utils::formatClassName,
+                        Collectors.counting()));
+
+        boolean hasMultipleTransitionsToConnector = states.stream()
+                .filter(State::isConnector)
+                .map(State::getClassName)
+                .anyMatch(stateName -> stateTargetCounts.getOrDefault(stateName, 0L) > 1);
+
+        var transitionStrategy = hasMultipleTransitionsToConnector ? new ConnectorFunctionStrategy(
+                (functionName) -> new JavaMethod(output, indentLevel, "boolean", functionName, "", false))
+                : DEFAULT_TRANSITION_STRATEGY;
+
+        if (hasStrongTransitions || hasWeakTransitions) {
+            transitionStrategy.prepareRegion(output, region, indentLevel);
+        }
+
+        // process all strong abort transitions if there are any
         if (hasStrongTransitions) {
             try (var method = new JavaMethod(output, indentLevel, "boolean", "handlePreemptiveTransitions", "", true)) {
-                processTransitonMap(method, strongTransitions, stateMap);
+                processTransitonMap(method, strongTransitions, stateMap, transitionStrategy);
                 method.addLine("return false;");
             }
         }
 
         // process all weak abort transitions if there are any
-        boolean hasWeakTransitions = weakTransitions.values().stream().anyMatch(list -> !list.isEmpty());
         if (hasWeakTransitions) {
             try (var method = new JavaMethod(output, indentLevel, "boolean", "handleNonPreemptiveTransitions", "",
                     true)) {
-                processTransitonMap(method, weakTransitions, stateMap);
+                processTransitonMap(method, weakTransitions, stateMap, transitionStrategy);
                 method.addLine("return false;");
             }
         }
@@ -589,7 +618,7 @@ public class JavaGenerator implements IGenerator {
     }
 
     private static void processTransitonMap(JavaMethod method, Map<String, List<Transition>> transitionMap,
-            Map<String, State> stateMap) {
+            Map<String, State> stateMap, ITransitionStrategy transitionStrategy) {
         for (var entry : transitionMap.entrySet()) {
             String stateName = entry.getKey();
             State state = stateMap.get(stateName);
@@ -604,100 +633,11 @@ public class JavaGenerator implements IGenerator {
             if (!transitions.isEmpty()) {
                 method.formatLine("if (activeState.equals(%s)) {", stateName);
 
-                generateTransitionStatements(method, transitions, stateMap, 1, Set.of(), false);
+                transitionStrategy.generateTransitionStatements(method, transitions, stateMap);
 
                 method.addLine("}");
             }
         }
-    }
-
-    private static void generateTransitionStatements(JavaMethod method, List<Transition> transitions,
-            Map<String, State> stateMap, int indentLevel, Set<String> visitedConnectors, boolean fromConnector) {
-        for (var transition : transitions) {
-            KOptional<String> guard = transition.guard();
-            String targetName = Utils.formatClassName(transition.targetID());
-            State targetState = stateMap.get(targetName);
-            if (targetState == null) {
-                throw new IllegalStateException("Target state not found for transition: " + transition);
-            }
-            boolean targetIsConnector = targetState.isConnector();
-            System.out.println("Processing transition " + transition + " to " + targetState + " isConnector: "
-                    + targetIsConnector);
-            KOptional<String> effect = transition.action();
-
-            boolean isImmediate = fromConnector || transition.isImmediate();
-            boolean isTermination = transition.preemption().isTermination();
-
-            if (targetIsConnector) {
-                if (visitedConnectors.contains(targetName)) {
-                    throw new IllegalStateException("Cycle detected in connector transitions involving: " + targetName);
-                }
-                visitedConnectors = new HashSet<>(visitedConnectors);
-                visitedConnectors.add(targetName);
-            }
-
-            if (isTermination) {
-                guard = KOptional.of(switch (guard) {
-                    case None<String> _none -> "activeState.isTerminated()";
-                    case Some(var value) -> "activeState.isTerminated() && (" + value + ")";
-                });
-            }
-
-            if (!isImmediate) {
-                guard = KOptional.of(switch (guard) {
-                    case None<String> _none -> "activeState.delayedEnabled";
-                    case Some(var value) -> "activeState.delayedEnabled && (" + value + ")";
-                });
-            }
-
-            switch (guard) {
-                case Some(var guardExpr):
-                    method.formatLine("%sif (%s) {", Utils.indent(indentLevel), cleanUpExpression(guardExpr));
-                    if (targetIsConnector) {
-                        // Transition to "null" as an intermediate step, to allow the current state to
-                        // be left and the transition effect to execute, before the guards
-                        // of the connector state's outgoing transitions are evaluated.
-                        method.formatLine("%s    %s;", Utils.indent(indentLevel),
-                                buildTransitionCommand("null", effect));
-
-                        var connectorTransitions = targetState.transitions();
-                        generateTransitionStatements(method, connectorTransitions, stateMap,
-                                indentLevel + 1, visitedConnectors, true);
-                    } else {
-                        method.formatLine("%s    %s;", Utils.indent(indentLevel),
-                                buildTransitionCommand(targetName, effect));
-                        method.formatLine("%s    return true;", Utils.indent(indentLevel));
-                    }
-                    method.formatLine("%s}", Utils.indent(indentLevel));
-                    break;
-                case None<String> _none:
-                    if (targetIsConnector) {
-                        // TODO: fix code duplication here as it it essentially the same as in the some
-                        // case above. Maybe extract a method for this.
-                        // Transition to "null" as an intermediate step, to allow the current state to
-                        // be left and the transition effect to execute, before the guards
-                        // of the connector state's outgoing transitions are evaluated.
-                        method.formatLine("%s%s;", Utils.indent(indentLevel),
-                                buildTransitionCommand("null", effect));
-
-                        var connectorTransitions = targetState.transitions();
-                        generateTransitionStatements(method, connectorTransitions, stateMap,
-                                indentLevel, visitedConnectors, true);
-                    } else {
-                        method.formatLine("%s%s;", Utils.indent(indentLevel),
-                                buildTransitionCommand(targetName, effect));
-                        method.formatLine("%sreturn true;", Utils.indent(indentLevel));
-                    }
-            }
-        }
-    }
-
-    private static String buildTransitionCommand(String target, KOptional<String> effect) {
-        return switch (effect) {
-            case None<String> _none -> String.format("transitionTo(%s)", target);
-            case Some(var effect_string) ->
-                String.format("transitionTo(%s, () -> { %s; })", target, cleanUpExpression(effect_string));
-        };
     }
 
     private static String sctxTypeToJavaType(String sctxType) {
@@ -715,7 +655,7 @@ public class JavaGenerator implements IGenerator {
 
 }
 
-class JavaMethod implements AutoCloseable {
+class JavaMethod implements IFunctionWriter {
     private final PrintStream output;
     private final int indentLevel;
     private boolean closed = false;
