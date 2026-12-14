@@ -223,7 +223,12 @@ public class JavaGenerator implements IGenerator {
         // processState and processRegion to fill in the details.
         try (var output = new PrintStream(filePath.toFile())) {
             output.format("package %s;\n\n", PACKAGE);
+
+            // TODO: optimize imports to only include those that are actually used in the
+            // generated code.
+
             output.print("import java.util.List;\n");
+            output.print("import java.util.stream.Stream;\n");
             output.format("import %s.%s.State;\n", PACKAGE, BASE_CLASS_PACKAGE);
             output.format("import %s.%s.Region;\n", PACKAGE, BASE_CLASS_PACKAGE);
             output.format("import %s.%s.InstantaneousRegion;\n", PACKAGE, BASE_CLASS_PACKAGE);
@@ -251,6 +256,8 @@ public class JavaGenerator implements IGenerator {
 
         var reference = state.reference();
         String indent = "    ".repeat(indentLevel);
+
+        boolean hasForRegions = regions.stream().anyMatch(r -> r.forSpec().isPresent());
 
         if (reference instanceof KOptional.Some(var ref)) {
             var target = ref.target();
@@ -280,14 +287,49 @@ public class JavaGenerator implements IGenerator {
             output.append(Utils.indent(indentLevel + 2));
             output.append("super(isFinal);\n");
             if (!regions.isEmpty()) {
-                output.append(Utils.indent(indentLevel + 2));
-                // This is somewhat ugly. However, as Java does not allow trailing commas in
-                // List.of(), Collectors.joining is probably the least bad solution.
-                output.format("this.regions = List.of(%s);\n",
-                        regions.stream()
-                                .map(Region::getClassName)
-                                .map(name -> String.format("new %s()", name))
-                                .collect(Collectors.joining(", ")));
+                if (hasForRegions) {
+                    // If there are For-Regions, we need to create multiple instances of that region
+                    // class, while preserving overall model order.
+                    // We can do this by creating a Stream of the region instances using a
+                    // Stream.Builder, and then collecting them into a List.
+
+                    output.append(Utils.indent(indentLevel + 2));
+                    output.format("var regionStreamBuilder = Stream.<Region>builder();\n");
+
+                    for (var region : regions) {
+                        if (region.forSpec() instanceof KOptional.Some(var forSpec)) {
+                            // For region, generate a for loop to create multiple instances of the region
+                            // class
+                            String indexVar = forSpec.indexVar();
+                            int from = forSpec.from();
+                            int to = forSpec.to();
+
+                            output.append(Utils.indent(indentLevel + 2));
+                            output.format("for (int %1$s = %2$d; %1$s < %3$d; %1$s++) {\n", indexVar, from, to);
+                            output.append(Utils.indent(indentLevel + 3));
+                            output.format("regionStreamBuilder.add(new %s(%s));\n", region.getClassName(), indexVar);
+                            output.append(Utils.indent(indentLevel + 2));
+                            output.append("}\n");
+                        } else {
+                            // Non-For-Region, just add it directly to the stream builder
+                            output.append(Utils.indent(indentLevel + 2));
+                            output.format("regionStreamBuilder.add(new %s());\n", region.getClassName());
+                        }
+                    }
+                    output.append(Utils.indent(indentLevel + 2));
+                    // This will build the stream and collect it into a List, which is then assigned
+                    // to this.regions.
+                    output.format("this.regions = regionStreamBuilder.build().toList();\n");
+                } else {
+                    output.append(Utils.indent(indentLevel + 2));
+                    // This is somewhat ugly. However, as Java does not allow trailing commas in
+                    // List.of(), Collectors.joining is probably the least bad solution.
+                    output.format("this.regions = List.of(%s);\n",
+                            regions.stream()
+                                    .map(Region::getClassName)
+                                    .map(name -> String.format("new %s()", name))
+                                    .collect(Collectors.joining(", ")));
+                }
             }
         }
         output.format("%s}\n", Utils.indent(indentLevel + 1));
@@ -536,6 +578,10 @@ public class JavaGenerator implements IGenerator {
 
         generateVariableDeclarations(output, indentLevel, variables);
 
+        if (region.forSpec() instanceof KOptional.Some(var forSpec)) {
+            output.format("%s    final int %s;\n\n", indent, forSpec.indexVar());
+        }
+
         for (var state : states) {
             if (state.isConnector()) {
                 continue; // Skip connector states, as they are not instantiated.
@@ -545,8 +591,16 @@ public class JavaGenerator implements IGenerator {
         }
 
         output.append("\n");
+
         // add a constructor that initializes the states and sets the initial state
-        output.format("%s    public %s() {\n", indent, className);
+
+        if (region.forSpec() instanceof KOptional.Some(var forSpec)) {
+            output.format("%s    public %s(int %s) {\n", indent, className, forSpec.indexVar());
+            output.format("%s        this.%s = %s;\n\n", indent, forSpec.indexVar(), forSpec.indexVar());
+        } else {
+            output.format("%s    public %s() {\n", indent, className);
+        }
+
         for (var state : states) {
             if (state.isConnector()) {
                 continue; // Skip connector states, as they are not instantiated.

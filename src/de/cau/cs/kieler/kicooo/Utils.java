@@ -10,13 +10,14 @@ public class Utils {
     public static Optional<List<Json>> getJsonListByKey(Json json, String key) {
         return Optional.ofNullable(json.at(key)).map(Json::asJsonList);
     }
-    
+
     public static List<Json> getRequiredJsonListByKey(Json json, String key) {
         return getRequiredJsonListByKey(json, key, "JSON");
     }
 
     public static List<Json> getRequiredJsonListByKey(Json json, String key, String what) {
-        return getJsonListByKey(json, key).orElseThrow(() -> new IllegalArgumentException(what + " is missing required field '" + key + "'."));
+        return getJsonListByKey(json, key)
+                .orElseThrow(() -> new IllegalArgumentException(what + " is missing required field '" + key + "'."));
     }
 
     public static Optional<String> getJsonStringByKey(Json json, String key) {
@@ -28,7 +29,8 @@ public class Utils {
     }
 
     public static String getRequiredJsonStringByKey(Json json, String key, String what) {
-        return getJsonStringByKey(json, key).orElseThrow(() -> new IllegalArgumentException(what + " is missing required field '" + key + "'."));
+        return getJsonStringByKey(json, key)
+                .orElseThrow(() -> new IllegalArgumentException(what + " is missing required field '" + key + "'."));
     }
 
     public static Optional<Boolean> getJsonBooleanByKey(Json json, String key) {
@@ -40,7 +42,17 @@ public class Utils {
     }
 
     public static boolean getRequiredJsonBooleanByKey(Json json, String key, String what) {
-        return getJsonBooleanByKey(json, key).orElseThrow(() -> new IllegalArgumentException(what + " is missing required boolean field '" + key + "'."));
+        return getJsonBooleanByKey(json, key).orElseThrow(
+                () -> new IllegalArgumentException(what + " is missing required boolean field '" + key + "'."));
+    }
+
+    public static Optional<Integer> getJsonIntByKey(Json json, String key) {
+        return Optional.ofNullable(json.at(key)).filter(Json::isNumber).map(Json::asInteger);
+    }
+
+    public static int getRequiredJsonIntByKey(Json json, String key, String what) {
+        return getJsonIntByKey(json, key).orElseThrow(
+                () -> new IllegalArgumentException(what + " is missing required boolean field '" + key + "'."));
     }
 
     public static String uppercaseFirst(String str) {

@@ -28,6 +28,21 @@
                     "items": {
                         "$ref": "#/$defs/variable"
                     }
+                },
+                "for": {
+                    "type": "object",
+                    "properties": {
+                        "indexVar": {
+                            "type": "string"
+                        },
+                        "from": {
+                            "type": "integer"
+                        },
+                        "to": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": ["indexVar", "from", "to"]
                 }
             },
             "required": ["id", "states", "variables"]
