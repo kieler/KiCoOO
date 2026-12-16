@@ -1,25 +1,15 @@
 
 package de.cau.cs.kieler.kicooo;
 
-import java.io.FileNotFoundException;
-import java.io.PrintStream;
-import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 import de.cau.cs.kieler.kicooo.generators.IGenerator;
 import de.cau.cs.kieler.kicooo.generators.JavaGenerator;
 import de.cau.cs.kieler.kicooo.generators.TypeScriptGenerator;
-import de.cau.cs.kieler.kicooo.model.Action;
-import de.cau.cs.kieler.kicooo.model.Region;
 import de.cau.cs.kieler.kicooo.model.State;
-import de.cau.cs.kieler.kicooo.model.Transition;
-import de.cau.cs.kieler.kicooo.model.Variable;
 import mjson.Json;
 
 /**
@@ -42,7 +32,15 @@ public class Main {
         Path outputFolder = Paths.get(args[0], PACKAGE);
         String targetLanguage = args.length > 1 ? args[1] : "java";
 
-        boolean generateMainClass = !(args.length > 2 && args[2].equals("--no-main"));
+        if (targetLanguage.startsWith("-")) {
+            targetLanguage = "java";
+        }
+
+        var arguments = parseArgs(args, 1);
+
+        boolean generateMainClass = arguments.containsKey("--no-main") || arguments.containsKey("-n");
+
+        String outputName = arguments.getOrDefault("-o", arguments.getOrDefault("--output", null));
 
         // Create output directory if it doesn't exist
         if (!outputFolder.toFile().exists()) {
@@ -83,7 +81,7 @@ public class Main {
             default -> throw new IllegalArgumentException("Unsupported target language: " + targetLanguage);
         };
         for (var rootState : states) {
-            generator.processRootState(rootState, outputFolder);
+            generator.processRootState(rootState, outputFolder, outputName);
         }
         if (generateMainClass) {
             generator.createMainClass(states.get(0), outputFolder);
@@ -93,5 +91,23 @@ public class Main {
         }
     }
 
-    
+    private static Map<String, String> parseArgs(String[] args, int startIdx) {
+        var argMap = new HashMap<String, String>();
+
+        for (int i = startIdx; i < args.length; i++) {
+            var currentValue = args[i].strip();
+            if (currentValue.startsWith("-")) {
+                if (currentValue.contains("=")) {
+                    var parts = currentValue.split("=", 1);
+
+                    argMap.put(parts[0].strip(), parts[1].strip());
+                } else {
+                    argMap.put(currentValue, i + 1 < args.length ? args[i + 1].strip() : null);
+                }
+            }
+        }
+
+        return argMap;
+    }
+
 }

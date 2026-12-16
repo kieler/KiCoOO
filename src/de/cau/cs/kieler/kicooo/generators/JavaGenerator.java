@@ -146,7 +146,7 @@ public class JavaGenerator implements IGenerator {
 
                         for (int i = arrayDimensions.size() - 1; i >= 0; i--) {
                             output.append(Utils.indent(4 + i));
-                            output.format("}\n", i + 1);
+                            output.format("}\n");
                         }
                     }
                     method.formatLine("    }");
@@ -215,9 +215,17 @@ public class JavaGenerator implements IGenerator {
     }
 
     @Override
-    public void processRootState(State state, Path outputFolder) {
-        String className = state.getClassName();
-        var filePath = outputFolder.resolve(className + ".java");
+    public void processRootState(State state, Path outputFolder, String outputFile) {
+        String className;
+        Path filePath;
+
+        if (outputFile == null) {
+            className = state.getClassName();
+            filePath = outputFolder.resolve(className + ".java");
+        } else {
+            filePath = outputFolder.resolve(outputFile);
+            className = outputFile.split(".java")[0];
+        }
 
         // Create a PrintStream, add the boilerplate content, then pass it to
         // processState and processRegion to fill in the details.
@@ -235,7 +243,7 @@ public class JavaGenerator implements IGenerator {
             output.format("import %s.%s.ReferencedState;\n", PACKAGE, BASE_CLASS_PACKAGE);
             output.append("\n");
 
-            processState(state, output, 0, "public ");
+            processState(state, output, 0, "public ", className);
 
         } catch (FileNotFoundException e) {
             System.err.println("Error writing file: " + e.getMessage());
@@ -243,7 +251,7 @@ public class JavaGenerator implements IGenerator {
         }
     }
 
-    public void processState(State state, PrintStream output, int indentLevel, String classPrefix) {
+     public void processState(State state, PrintStream output, int indentLevel, String classPrefix, String className) {
         System.out.println("Processing state: " + state.id());
 
         String label = state.label();
@@ -265,7 +273,7 @@ public class JavaGenerator implements IGenerator {
                     state.getClassName(), Utils.formatClassName(target));
         } else {
             output.format("\n%s%sclass %s extends State {\n\n", Utils.indent(indentLevel), classPrefix,
-                    state.getClassName());
+                    className);
         }
         // Add the label as a comment for clarity
         output.format("%s// state label: %s\n", Utils.indent(indentLevel + 1), label);
@@ -275,7 +283,7 @@ public class JavaGenerator implements IGenerator {
         // add a constructor that initializes the regions and sets the final flag of the
         // state
         output.append(Utils.indent(indentLevel + 1));
-        output.format("public %s(boolean isFinal) {\n", state.getClassName());
+        output.format("public %s(boolean isFinal) {\n", className);
 
         if (reference instanceof KOptional.Some(var ref)) {
             var target = ref.target();
@@ -415,7 +423,7 @@ public class JavaGenerator implements IGenerator {
             processRegion(region, output, indentLevel + 1, "");
         }
 
-        output.format("%s}\n", indent, "");
+        output.format("%s}\n", indent);
 
     }
 
@@ -503,7 +511,7 @@ public class JavaGenerator implements IGenerator {
         Optional<String> maybeInitialValue = variable.initialValue().map(Object::toString)
                 .map(ExpressionTransformation::cleanUpExpression);
         String initialValue;
-        if (arrayDimensions.size() > 0) {
+        if (!arrayDimensions.isEmpty()) {
             if (maybeInitialValue.isPresent()) {
                 initialValue = String.format("new %s[%s]", varType,
                         arrayDimensions.stream().map(_dim -> "").collect(Collectors.joining("][")))
@@ -613,9 +621,7 @@ public class JavaGenerator implements IGenerator {
         output.append("\n");
         output.format("%s        this.initialState = %s;\n", indent, initialStateName);
         output.format("%s        this.states = List.of(%s);\n", indent,
-                states.stream().filter(state -> !state.isConnector()).map((state) -> {
-                    return state.getClassName();
-                }).collect(Collectors.joining(", ")));
+                states.stream().filter(state -> !state.isConnector()).map(State::getClassName).collect(Collectors.joining(", ")));
         output.format("%s    }\n", indent);
 
         generateLocalResetMethod(output, indentLevel, variables);
@@ -665,7 +671,7 @@ public class JavaGenerator implements IGenerator {
         }
 
         for (var state : complexStates) {
-            processState(state, output, indentLevel + 1, "");
+            processState(state, output, indentLevel + 1, "", state.getClassName());
         }
 
         output.format("%s}\n", indent);

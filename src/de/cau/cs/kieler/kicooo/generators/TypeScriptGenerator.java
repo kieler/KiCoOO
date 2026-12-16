@@ -122,7 +122,7 @@ public class TypeScriptGenerator implements IGenerator {
     }
 
     @Override
-    public void processRootState(State state, Path outputFolder) {
+    public void processRootState(State state, Path outputFolder, String outputFile) {
         String className = state.getClassName();
         var filePath = outputFolder.resolve(className + ".ts");
 
@@ -222,7 +222,7 @@ public class TypeScriptGenerator implements IGenerator {
                 String initialValue;
                 if (arrayDimensions.size() > 0) {
                     if (maybeInitialValue.isPresent()) {
-                        initialValue = maybeInitialValue.get().replaceAll("{", "[").replaceAll("}", "]");
+                        initialValue = maybeInitialValue.get().replace("{", "[").replace("}", "]");
                     } else {
                         // create a new array of the given dimensions filled with the default value.
                         // Efficiently.

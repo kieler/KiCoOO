@@ -11,6 +11,6 @@ public interface IGenerator {
 
     public void createMainClass(State mainRootState, Path outputFolder);
 
-    public void processRootState(State state, Path outputFolder);
+    public void processRootState(State state, Path outputFolder, String outputFile);
 
 }

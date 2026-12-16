@@ -33,8 +33,8 @@ public class ConnectorUnrollingStrategy implements ITransitionStrategy {
             String targetName = Utils.formatClassName(transition.targetID());
             State targetState = retrieveTargetState(stateMap, transition, targetName);
             boolean targetIsConnector = targetState.isConnector();
-            System.out.println("Processing transition " + transition + " to " + targetState + " isConnector: "
-                    + targetIsConnector);
+            // System.out.println("Processing transition " + transition + " to " + targetState + " isConnector: "
+            //         + targetIsConnector);
 
             boolean isImmediate = transition.isImmediate();
             boolean isTermination = transition.preemption().isTermination();
